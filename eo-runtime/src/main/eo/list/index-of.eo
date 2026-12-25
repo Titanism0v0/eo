@@ -19,7 +19,7 @@
           search.recidx rest.tail next
       as-number?. > next
         if?.
-          rest.head?.eq search.wanted
+          rest.head?.as-bytes?.eq search.wanted?.as-bytes
           rest.length?.minus 1
           found
     | items -1
