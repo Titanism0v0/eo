@@ -42,6 +42,66 @@ import org.junit.jupiter.params.ParameterizedTest;
 final class XmirTest {
 
     @Test
+    void keepsNamedParentOfShadowedHandle() throws IOException {
+        final XML parsed = new EoSyntax(
+            String.join(
+                System.lineSeparator(),
+                "[^app] > app",
+                "  [n] >> rec",
+                "    rec n > @",
+                "  [^in] > inner",
+                "    [n] >> rec",
+                "      rec n > @",
+                "    rec > local",
+                "    in.rec > outer"
+            )
+        ).parsed();
+        MatcherAssert.assertThat(
+            "local and outer must resolve to different recursive declarations after printing",
+            List.of(parsed, new EoSyntax(new Xmir(parsed).toEO()).parsed()),
+            Matchers.everyItem(
+                XhtmlMatchers.hasXPaths(
+                    "/object[not(.//error)]",
+                    "//o[@name='local' and @base=concat('ξ.', ../o[@local='rec']/@name)]",
+                    "//o[@name='outer' and @base=concat('ξ.ρ.', ../../o[@local='rec']/@name)]"
+                )
+            )
+        );
+    }
+
+    @Test
+    void keepsOnlyReferencesToTheOwnedRecursiveHandle() {
+        MatcherAssert.assertThat(
+            "the readable recursive handle must not capture other dispatch targets",
+            new Xsline(
+                new StClasspath("/org/eolang/printer/print/merge-monikers.xsl")
+            ).pass(
+                new XMLDocument(
+                    String.join(
+                        "",
+                        "<object><o name='app'><o name='rec' local='rec'>",
+                        "<o base='ξ.ρ.rec' name='φ'/></o>",
+                        "<o name='inner'><o name='rec' local='rec'>",
+                        "<o base='ξ.ρ.rec' name='φ'/></o>",
+                        "<o base='ξ.rec' name='local'/>",
+                        "<o base='ξ.ρ.rec' name='parent'/>",
+                        "<o base='ξ.in.rec' name='aliased'/>",
+                        "<o base='ξ.target.rec' name='unrelated'/>",
+                        "<o base='Φ.external.rec' name='global'/></o></o></object>"
+                    )
+                )
+            ),
+            XhtmlMatchers.hasXPaths(
+                "//o[@name='local' and @base='ξ.rec']",
+                "//o[@name='parent' and @base='ξ.ρ.rec']",
+                "//o[@name='aliased' and @base='ξ.in.rec']",
+                "//o[@name='unrelated' and @base='ξ.target.rec']",
+                "//o[@name='global' and @base='Φ.external.rec']"
+            )
+        );
+    }
+
+    @Test
     void restoresOnlyTheReferencedRecursiveHandle() {
         MatcherAssert.assertThat(
             "restore unambiguous handles and keep the inner reference on its own binding",
