@@ -9,6 +9,18 @@
 # A magnitude below the normal range of a `double` is brought up into that range
 # before the mantissa is taken, since the power of ten that would scale it in
 # one step is itself subnormal and carries too few bits to divide by.
+#
+# The value is rounded to the width of the mantissa before it is
+# divided by `10^raw`, since the division itself loses an exact tie:
+# `4496.4375` has the mantissa `4.4964375`, which rounds up to
+# `4.496438`, while the divided value lands a hair below the tie and
+# keeps the seven. Up to `10^6` the rounding is left to `as-fixed`,
+# which takes at most 15 places; past that the value snaps to a
+# multiple of its own step, `10^(raw-6)`, which `mod` measures
+# exactly, while the step itself is exact, up to `10^28`. Below
+# `10^-9` the places needed are past those 15, and past `10^28` the
+# step is no longer exact, so the value is divided as it is; no
+# exact tie is that small or that large.
 
 +architect yegor256@gmail.com
 +home https://github.com/objectionary/eo
@@ -30,7 +42,39 @@
         or.
           eq.
             as-fixed. >> mantissa!
-              scaled.div
+              div.
+                [value raw] >> rounded
+                  if. > @
+                    and.
+                      raw.gt 6
+                      raw.lte 28
+                    [snap step] >> snapped
+                      if. > @
+                        snap.eq 0
+                        snap
+                        if.
+                          (number rest).abs.gte
+                            div. (number step) 2
+                          if.
+                            snap.lt 0
+                            snap.minus
+                              minus.
+                                number step
+                                abs?.
+                                  snap.mod (number step) >> rest
+                            snap.plus ((number step).minus (number rest).abs)
+                          snap.minus (number rest)
+                    | value (10.power (raw.minus 6))
+                    if.
+                      and.
+                        raw.gte -9
+                        raw.lte 6
+                      number
+                        as-number.
+                          string
+                            value.as-fixed (6.minus raw)
+                      value
+                | scaled (number raw)
                 10.power
                   number raw
               6
@@ -137,6 +181,86 @@
   eq. ++> can-name-positive-infinity
     "infinity"
     string pinf.as-scientific
+
+  eq. ++> can-round-a-half-step-above-the-exact-step-range
+    "3.190222e29"
+    string 3.190221500000001e29.as-scientific
+
+  eq. ++> can-round-a-half-step-below-the-exact-step-range
+    "3.190221e29"
+    string 3.1902214999999994e29.as-scientific
+
+  eq. ++> can-round-a-half-step-neighbor-past-the-exact-step-range
+    "3.190222e29"
+    string 3.1902215e29.as-scientific
+
+  eq. ++> can-round-a-half-step-neighbor-past-the-exact-step-range-with-a-nine
+    "3.162380e29"
+    string 3.1623795e29.as-scientific
+
+  eq. ++> can-round-a-half-step-neighbor-past-the-exact-step-range-with-an-eight
+    "8.199266e29"
+    string 8.1992655e29.as-scientific
+
+  eq. ++> can-round-a-negative-half-step-neighbor-past-the-exact-step-range
+    "-3.190222e29"
+    string -3.1902215e29.as-scientific
+
+  eq. ++> can-round-a-sampled-half-step-neighbor-at-raw-fifty
+    "8.536478e50"
+    string 8.5364775e50.as-scientific
+
+  eq. ++> can-round-a-sampled-half-step-neighbor-at-raw-hundred
+    "4.612366e100"
+    string 4.6123655e100.as-scientific
+
+  eq. ++> can-round-a-sampled-half-step-neighbor-at-raw-thirty
+    "2.719583e30"
+    string 2.7195835e30.as-scientific
+
+  eq. ++> can-round-a-sampled-half-step-neighbor-with-a-five
+    "5.667266e50"
+    string 5.6672655e50.as-scientific
+
+  eq. ++> can-round-a-sampled-half-step-neighbor-with-a-four
+    "4.698379e30"
+    string 4.6983795e30.as-scientific
+
+  eq. ++> can-round-a-sampled-half-step-neighbor-with-a-one
+    "1.728978e100"
+    string 1.7289775e100.as-scientific
+
+  eq. ++> can-round-a-sampled-half-step-neighbor-with-a-six
+    "6.213349e29"
+    string 6.2133485e29.as-scientific
+
+  eq. ++> can-round-a-sampled-half-step-neighbor-with-a-two
+    "1.431592e29"
+    string 1.4315915e29.as-scientific
+
+  eq. ++> can-round-an-exact-tie-up
+    "4.496438e3"
+    string 4496.4375.as-scientific
+
+  eq. ++> can-round-an-exact-tie-up-past-the-long-range
+    "1.000002e19"
+    string 1.0000015e19.as-scientific
+
+  eq. ++> can-round-an-exact-tie-up-with-a-power-of-three
+    "2.080438e3"
+    string 2080.4375.as-scientific
+
+  eq. ++> can-round-an-exact-tie-up-with-a-power-of-two
+    "6.515938e2"
+    string 651.59375.as-scientific
+
+  eq. ++> can-round-up-a-negative-exact-tie
+    "-4.496438e3"
+    string -4496.4375.as-scientific
+
+  eq. ++> can-round-up-a-negative-exact-tie-past-the-long-range
+    "-1.000002e19"
+    string -1.0000015e19.as-scientific
 
   eq. ++> can-write-zero-in-scientific-notation
     "0.000000e0"
